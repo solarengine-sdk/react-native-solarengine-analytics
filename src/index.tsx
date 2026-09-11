@@ -9,7 +9,7 @@ import {
   objectItem,
 } from './ConfigItem';
 
-const SolarEnginePluginVersion = '1.7.2';
+export const SolarEnginePluginVersion = '1.7.2';
 
 import type {
   SolarEngineInitiateOptions,
@@ -170,6 +170,62 @@ function _handleAttribution(attribution: attribution | undefined) {
   });
 }
 
+function _handleSeparatedAttribution(
+  kind: 'UA' | 'RE',
+  callback: attribution | undefined
+): void {
+  if (callback === undefined) {
+    return;
+  }
+  if (
+    Platform.OS !== 'ios' &&
+    Platform.OS !== 'android' &&
+    !harmonyPlatform()
+  ) {
+    log(`"set${kind}AttributionListener" is not supported on this platform`);
+    return;
+  }
+
+  const register =
+    kind === 'UA'
+      ? SolarengineAnalysis.setUAAttributionListener
+      : SolarengineAnalysis.setREAttributionListener;
+
+  register((result: Object) => {
+    const dictData = result as {
+      [key: string]:
+        | string
+        | number
+        | any[]
+        | { [key: string]: string | number | any[] };
+    };
+    const nativeResult =
+      Platform.OS === 'android'
+        ? (dictData.android_object_wrapper_key as
+            | { [key: string]: string | number | any[] }
+            | undefined)
+        : dictData;
+    const code = nativeResult?.reactnative_code;
+    const attributionData = nativeResult?.reactnative_data;
+
+    if (typeof code !== 'number') {
+      callback(-1);
+      return;
+    }
+
+    if (code !== 0) {
+      callback(code);
+      return;
+    }
+
+    if (attributionData && typeof attributionData === 'object') {
+      callback(code, attributionData as AttributionInfo);
+    } else {
+      callback(-1);
+    }
+  });
+}
+
 function _handleDeepLink(deeplink: deeplink | undefined) {
   if (deeplink === undefined) {
     return;
@@ -308,6 +364,8 @@ export function initialize(
   _setReactNativeBridgeVersion();
 
   _handleAttribution(options.attribution);
+  _handleSeparatedAttribution('UA', options.uaAttribution);
+  _handleSeparatedAttribution('RE', options.reAttribution);
   _handleDeepLink(options.deeplink);
   _handleDeferredDeeplink(options.deferredDeeplink);
 
@@ -326,6 +384,7 @@ export function initialize(
 }
 
 /************** Attribution *****************/
+/** @deprecated Use getUAAttributionData or getREAttributionData instead. */
 export function retrieveAttribution(): AttributionInfo | null {
   if (Platform.OS === 'ios') {
     let result = SolarengineAnalysis.retrieveAttribution();
@@ -346,6 +405,22 @@ export function retrieveAttribution(): AttributionInfo | null {
     return data;
   }
   return SolarengineAnalysis.retrieveAttribution() as AttributionInfo;
+}
+
+export function getUAAttributionData(): AttributionInfo | null {
+  if (Platform.OS === 'ios' || Platform.OS === 'android' || harmonyPlatform()) {
+    return SolarengineAnalysis.getUAAttributionData() as AttributionInfo | null;
+  }
+  log('"getUAAttributionData" is not supported on this platform');
+  return null;
+}
+
+export function getREAttributionData(): AttributionInfo | null {
+  if (Platform.OS === 'ios' || Platform.OS === 'android' || harmonyPlatform()) {
+    return SolarengineAnalysis.getREAttributionData() as AttributionInfo | null;
+  }
+  log('"getREAttributionData" is not supported on this platform');
+  return null;
 }
 
 /************** DistinctId *****************/

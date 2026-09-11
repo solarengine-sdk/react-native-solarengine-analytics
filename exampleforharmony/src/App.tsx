@@ -11,7 +11,6 @@ import {
   useColorScheme,
   Linking,
 } from 'react-native';
-
 import * as SolarEngine from 'solarengine-analysis-react-native';
 import type {
   RemoteConfig,
@@ -34,14 +33,13 @@ import {
   Paypal,
 } from 'solarengine-analysis-react-native';
 
-const AndroidAppKey = '82770189c354de18';
-//const iOSAppKey = '07df077973a84ea7';//海外b012bf6e500c84db
+// Demo AppKeys from the V4 separated attribution requirements.
+const AndroidAppKey = 'd81f85a878ff54b0'; // CN
+const iOSAppKey = '7b2a992e08ca8800'; // CN (also temporarily used by VG)
+const HMAppKey = '16e503718a7305f5'; // current Harmony test environment
 
-const iOSAppKey = '16e503718a7305f5'; //海外b012bf6e500c84db
-
-const HMAppKey = '16e503718a7305f5';
-
-const LOG_PREFIX = '[SeSDK Demo]';
+const RN_SDK_VERSION = SolarEngine.SolarEnginePluginVersion;
+const LOG_PREFIX = `[SeSDK Demo][RN SDK v${RN_SDK_VERSION}]`;
 let logSeq = 0;
 
 const nextLogSeq = () => {
@@ -139,6 +137,7 @@ function buildInitialConfigSwitches(enabled: boolean) {
     enable2G: enabled,
     enableAnalytics: enabled,
     enableAttribution: enabled,
+    enableSeparatedAttribution: enabled,
     enableCoppa: enabled,
     enableDebug: enabled,
     enableDeferredDeeplink: enabled,
@@ -177,6 +176,10 @@ function buildInitialConfig(enabled = true): se_initial_config {
   };
 }
 
+function buildInitialConfigMinimal(): se_initial_config {
+  return { enableLog: true };
+}
+
 function buildRemoteConfig(): RemoteConfig {
   return {
     enabled: true,
@@ -193,6 +196,24 @@ const handleAttribution: attribution = (code, attributionInfo) => {
   if (attributionInfo) {
     logKeyValues('Attribution callback', attributionInfo);
   }
+};
+
+const handleUAAttribution: attribution = (code, attributionInfo) => {
+  log(
+    'New UA Attribution: code=' +
+      code +
+      ', payload=' +
+      safeStringify(attributionInfo ?? null)
+  );
+};
+
+const handleREAttribution: attribution = (code, attributionInfo) => {
+  log(
+    'New RE Attribution: code=' +
+      code +
+      ', payload=' +
+      safeStringify(attributionInfo ?? null)
+  );
 };
 
 const handleDeepLink: deeplink = (code, deepLinkInfo) => {
@@ -321,6 +342,8 @@ export default function App() {
       config,
       remoteConfig: buildRemoteConfig(),
       attribution: handleAttribution,
+      uaAttribution: handleUAAttribution,
+      reAttribution: handleREAttribution,
       deeplink: handleDeepLink,
       deferredDeeplink: handleDeferredDeeplink,
     };
@@ -331,6 +354,37 @@ export default function App() {
         options,
         (result: InitiateCompletionInfo) => {
           log('Initialize result: ' + JSON.stringify(result));
+          resolve(result);
+        }
+      );
+    });
+  };
+
+  const _initializeMinimal = (): Promise<InitiateCompletionInfo> => {
+    const appKey = HMAppKey;
+    log('initialize (log-only) platform: ' + Platform.OS);
+    logCall('initialize.logOnly', {
+      platform: Platform.OS,
+      appKey,
+      config: { enableLog: true },
+    });
+
+    const options: SolarEngineInitiateOptions = {
+      config: buildInitialConfigMinimal(),
+      remoteConfig: buildRemoteConfig(),
+      attribution: handleAttribution,
+      uaAttribution: handleUAAttribution,
+      reAttribution: handleREAttribution,
+      deeplink: handleDeepLink,
+      deferredDeeplink: handleDeferredDeeplink,
+    };
+
+    return new Promise((resolve) => {
+      SolarEngine.initialize(
+        appKey,
+        options,
+        (result: InitiateCompletionInfo) => {
+          log('Initialize (log-only) result: ' + JSON.stringify(result));
           resolve(result);
         }
       );
@@ -882,6 +936,20 @@ export default function App() {
       const result = SolarEngine.retrieveAttribution();
       log('Attribution: ' + JSON.stringify(result));
     },
+    getUAAttr: () => {
+      logCall('getUAAttributionData');
+      log(
+        'New UA Attribution: payload=' +
+          safeStringify(SolarEngine.getUAAttributionData())
+      );
+    },
+    getREAttr: () => {
+      logCall('getREAttributionData');
+      log(
+        'New RE Attribution: payload=' +
+          safeStringify(SolarEngine.getREAttributionData())
+      );
+    },
     openUrl: () => {
       const url = 'link://www.example.com/programs?action=showall';
       logCall('appDeeplinkOpenURL', { url });
@@ -1110,6 +1178,11 @@ export default function App() {
               onPress={() => _initialize(initializeCase.enabled)}
             />
           ))}
+          <DemoButton
+            title="Initialize (log only)"
+            color="#FF9800"
+            onPress={_initializeMinimal}
+          />
         </Section>
 
         <Section title="用户操作">
@@ -1251,6 +1324,14 @@ export default function App() {
             onPress={_attrActions.retrieveAttr}
           />
           <DemoButton title="Open URL" onPress={_attrActions.openUrl} />
+          <DemoButton
+            title="Get New UA Attribution"
+            onPress={_attrActions.getUAAttr}
+          />
+          <DemoButton
+            title="Get New RE Attribution"
+            onPress={_attrActions.getREAttr}
+          />
         </Section>
 
         <Section title="远程配置">

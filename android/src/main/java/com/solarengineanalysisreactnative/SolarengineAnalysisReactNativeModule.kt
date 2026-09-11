@@ -113,6 +113,48 @@ class SolarengineAnalysisReactNativeModule(reactContext: ReactApplicationContext
     }
   }
 
+  private fun setUAAttributionCallback(callback: Callback) {
+    val singleton = SolarEngineSingleton.getInstance()
+    synchronized(singleton) {
+      singleton.uaAttribution = callback
+    }
+  }
+
+  private fun getUAAttributionCallback(): Callback? {
+    val singleton = SolarEngineSingleton.getInstance()
+    return synchronized(singleton) { singleton.uaAttribution }
+  }
+
+  private fun takeUAAttributionCallback(): Callback? {
+    val singleton = SolarEngineSingleton.getInstance()
+    return synchronized(singleton) {
+      val callback = singleton.uaAttribution
+      singleton.uaAttribution = null
+      callback
+    }
+  }
+
+  private fun setREAttributionCallback(callback: Callback) {
+    val singleton = SolarEngineSingleton.getInstance()
+    synchronized(singleton) {
+      singleton.reAttribution = callback
+    }
+  }
+
+  private fun getREAttributionCallback(): Callback? {
+    val singleton = SolarEngineSingleton.getInstance()
+    return synchronized(singleton) { singleton.reAttribution }
+  }
+
+  private fun takeREAttributionCallback(): Callback? {
+    val singleton = SolarEngineSingleton.getInstance()
+    return synchronized(singleton) {
+      val callback = singleton.reAttribution
+      singleton.reAttribution = null
+      callback
+    }
+  }
+
   private fun setDeeplinkCallback(callback: Callback) {
     val singleton = SolarEngineSingleton.getInstance()
     synchronized(singleton) {
@@ -197,6 +239,19 @@ class SolarengineAnalysisReactNativeModule(reactContext: ReactApplicationContext
     log("","registerAttribution")
     setAttributionCallback(attribution)
   }
+
+  @ReactMethod
+  override fun setUAAttributionListener(callback: Callback) {
+    log("", "setUAAttributionListener")
+    setUAAttributionCallback(callback)
+  }
+
+  @ReactMethod
+  override fun setREAttributionListener(callback: Callback) {
+    log("", "setREAttributionListener")
+    setREAttributionCallback(callback)
+  }
+
   @ReactMethod
   override fun registerDeeplink(deeplink: Callback) {
     log("","registerDeeplink")
@@ -288,7 +343,12 @@ class SolarengineAnalysisReactNativeModule(reactContext: ReactApplicationContext
     setInitiateCompleteCallback(initiateComplete)
   }
   @ReactMethod
-  override fun initialize(appKey: String, configMap: ReadableMap?, remoteConfigMap: ReadableMap?, customDomainMap: ReadableMap?) {
+  override fun initialize(
+    appKey: String,
+    configMap: ReadableMap?,
+    remoteConfigMap: ReadableMap?,
+    customDomainMap: ReadableMap?
+  ) {
 
     log(
       "appKey: $appKey, configMap: $configMap, remoteConfigMap: $remoteConfigMap, customDomainMap: $customDomainMap",
@@ -302,6 +362,7 @@ class SolarengineAnalysisReactNativeModule(reactContext: ReactApplicationContext
       val myException = RuntimeException("Invalid Params: $message")
       throw myException
     }
+
     val context = reactApplicationContext
 
     val seConfig = SolarEngineConfig.Builder()
@@ -462,6 +523,10 @@ class SolarengineAnalysisReactNativeModule(reactContext: ReactApplicationContext
     if (configMap?.hasKey("enableAttribution") == true) {
       seConfig.enableAttribution(configMap.getBoolean("enableAttribution"))
     }
+    // Core switches (1.3.4+)
+    if (configMap?.hasKey("enableSeparatedAttribution") == true) {
+      seConfig.enableSeparatedAttribution(configMap.getBoolean("enableSeparatedAttribution"))
+    }
     if (configMap?.hasKey("enableAnalytics") == true) {
       seConfig.enableAnalytics(configMap.getBoolean("enableAnalytics"))
     }
@@ -493,6 +558,86 @@ class SolarengineAnalysisReactNativeModule(reactContext: ReactApplicationContext
     }
     // enableODID / enableAAID are Harmony-only; Android 1.3.2 SolarEngineConfig.Builder has no such methods.
     val solarEngineConfig:SolarEngineConfig = seConfig.build()
+    if (getUAAttributionCallback() != null) {
+      solarEngineConfig.setUAAttributionListener(object : OnAttributionListener {
+      override fun onAttributionSuccess(attribution: JSONObject) {
+        log("attribution: $attribution", "onUAAttributionSuccess")
+        val callback = takeUAAttributionCallback()
+        if (callback == null) {
+          log("UA attribution callback is null or already delivered", "onUAAttributionSuccess")
+          return
+        }
+        val readableMap = Arguments.createMap()
+        val readableValueMap = Arguments.createMap()
+        readableValueMap.putInt("reactnative_code", 0)
+        try {
+          readableValueMap.putMap(
+            "reactnative_data",
+            SolarEngineRNUtils.convertJsonToMap(attribution)
+          )
+        } catch (e: Exception) {
+          error("failed to convert UA attribution: ${e.message}", "onUAAttributionSuccess")
+          readableValueMap.putInt("reactnative_code", -1)
+        }
+        readableMap.putMap("android_object_wrapper_key", readableValueMap)
+        callback.invoke(readableMap)
+      }
+
+      override fun onAttributionFail(errorCode: Int) {
+        error("errorCode: $errorCode", "onUAAttributionFail")
+        val callback = takeUAAttributionCallback()
+        if (callback == null) {
+          log("UA attribution callback is null or already delivered", "onUAAttributionFail")
+          return
+        }
+        val readableMap = Arguments.createMap()
+        val readableValueMap = Arguments.createMap()
+        readableValueMap.putInt("reactnative_code", errorCode)
+        readableMap.putMap("android_object_wrapper_key", readableValueMap)
+        callback.invoke(readableMap)
+      }
+      })
+    }
+    if (getREAttributionCallback() != null) {
+      solarEngineConfig.setREAttributionListener(object : OnAttributionListener {
+      override fun onAttributionSuccess(attribution: JSONObject) {
+        log("attribution: $attribution", "onREAttributionSuccess")
+        val callback = takeREAttributionCallback()
+        if (callback == null) {
+          log("RE attribution callback is null or already delivered", "onREAttributionSuccess")
+          return
+        }
+        val readableMap = Arguments.createMap()
+        val readableValueMap = Arguments.createMap()
+        readableValueMap.putInt("reactnative_code", 0)
+        try {
+          readableValueMap.putMap(
+            "reactnative_data",
+            SolarEngineRNUtils.convertJsonToMap(attribution)
+          )
+        } catch (e: Exception) {
+          error("failed to convert RE attribution: ${e.message}", "onREAttributionSuccess")
+          readableValueMap.putInt("reactnative_code", -1)
+        }
+        readableMap.putMap("android_object_wrapper_key", readableValueMap)
+        callback.invoke(readableMap)
+      }
+
+      override fun onAttributionFail(errorCode: Int) {
+        error("errorCode: $errorCode", "onREAttributionFail")
+        val callback = takeREAttributionCallback()
+        if (callback == null) {
+          log("RE attribution callback is null or already delivered", "onREAttributionFail")
+          return
+        }
+        val readableMap = Arguments.createMap()
+        val readableValueMap = Arguments.createMap()
+        readableValueMap.putInt("reactnative_code", errorCode)
+        readableMap.putMap("android_object_wrapper_key", readableValueMap)
+        callback.invoke(readableMap)
+      }
+      })
+    }
     solarEngineConfig.setOnAttributionListener(object : OnAttributionListener {
       override fun onAttributionSuccess(attribution: JSONObject) {
         //获取归因结果成功时执行的动作
@@ -566,6 +711,30 @@ class SolarengineAnalysisReactNativeModule(reactContext: ReactApplicationContext
 
     readableMap.putMap("android_object_wrapper_key", reactnativeData)
     return readableMap
+  }
+
+  @ReactMethod(isBlockingSynchronousMethod = true)
+  override fun getUAAttributionData(): WritableMap? {
+    return try {
+      val attribution = SolarEngineManager.getInstance().getUAAttributionData()
+      log("attribution: $attribution", "getUAAttributionData")
+      attribution?.let { SolarEngineRNUtils.convertJsonToMap(it) }
+    } catch (e: Exception) {
+      error("failed to get UA attribution: ${e.message}", "getUAAttributionData")
+      null
+    }
+  }
+
+  @ReactMethod(isBlockingSynchronousMethod = true)
+  override fun getREAttributionData(): WritableMap? {
+    return try {
+      val attribution = SolarEngineManager.getInstance().getREAttributionData()
+      log("attribution: $attribution", "getREAttributionData")
+      attribution?.let { SolarEngineRNUtils.convertJsonToMap(it) }
+    } catch (e: Exception) {
+      error("failed to get RE attribution: ${e.message}", "getREAttributionData")
+      null
+    }
   }
   /************** GDPR *****************/
   @ReactMethod

@@ -23,9 +23,15 @@
 
 @interface SolarengineAnalysisReactNative ()
 @property (nonatomic, assign) BOOL hasDeliveredInitializeCallback;
+@property (nonatomic, copy, nullable) RCTResponseSenderBlock attributionCallback;
+@property (nonatomic, copy, nullable) RCTResponseSenderBlock uaAttributionCallback;
+@property (nonatomic, copy, nullable) RCTResponseSenderBlock reAttributionCallback;
 @end
 
 @implementation SolarengineAnalysisReactNative
+@synthesize attributionCallback = _attributionCallback;
+@synthesize uaAttributionCallback = _uaAttributionCallback;
+@synthesize reAttributionCallback = _reAttributionCallback;
 RCT_EXPORT_MODULE()
 
 
@@ -39,6 +45,47 @@ static NSString *SEValidEventAlias(NSString *eventAlias) {
   return eventAlias;
 }
 
+- (void)setUAAttributionCallback:(RCTResponseSenderBlock)callback {
+  @synchronized (self) {
+    _uaAttributionCallback = [callback copy];
+  }
+}
+
+- (void)setAttributionCallback:(RCTResponseSenderBlock)callback {
+  @synchronized (self) {
+    _attributionCallback = [callback copy];
+  }
+}
+
+- (RCTResponseSenderBlock)takeAttributionCallback {
+  @synchronized (self) {
+    RCTResponseSenderBlock callback = _attributionCallback;
+    _attributionCallback = nil;
+    return callback;
+  }
+}
+
+- (RCTResponseSenderBlock)takeUAAttributionCallback {
+  @synchronized (self) {
+    RCTResponseSenderBlock callback = _uaAttributionCallback;
+    _uaAttributionCallback = nil;
+    return callback;
+  }
+}
+
+- (void)setREAttributionCallback:(RCTResponseSenderBlock)callback {
+  @synchronized (self) {
+    _reAttributionCallback = [callback copy];
+  }
+}
+
+- (RCTResponseSenderBlock)takeREAttributionCallback {
+  @synchronized (self) {
+    RCTResponseSenderBlock callback = _reAttributionCallback;
+    _reAttributionCallback = nil;
+    return callback;
+  }
+}
 
 +(void)log:(id)obj method:(SEL)sel{
   //  if (solarengine_log_controll == NO) {
@@ -133,7 +180,10 @@ RCT_EXPORT_METHOD(preInit:(NSString *)appKey) {
 #endif
 
 // MARK: - initialize
-- (void)_initialize:(NSString *)appKey config:(NSDictionary *)config remoteConfig:(NSDictionary *)remoteConfig customDomain:(NSDictionary *)customDomain {
+- (void)_initialize:(NSString *)appKey
+             config:(NSDictionary *)config
+       remoteConfig:(NSDictionary *)remoteConfig
+       customDomain:(NSDictionary *)customDomain {
   
   [SolarengineAnalysisReactNative log:@"invoked" method:_cmd];
   
@@ -292,6 +342,9 @@ RCT_EXPORT_METHOD(preInit:(NSString *)appKey) {
   if (config[@"enableAttribution"] != nil) {
     seconfig.enableAttribution = [config[@"enableAttribution"] boolValue];
   }
+  if (config[@"enableSeparatedAttribution"] != nil) {
+    seconfig.enableSeparatedAttribution = [config[@"enableSeparatedAttribution"] boolValue];
+  }
   if (config[@"enableAnalytics"] != nil) {
     seconfig.enableAnalytics = [config[@"enableAnalytics"] boolValue];
   }
@@ -325,15 +378,24 @@ RCT_EXPORT_METHOD(preInit:(NSString *)appKey) {
 
 
 #ifdef RCT_NEW_ARCH_ENABLED
-- (void)initialize:(NSString *)appKey config:(NSDictionary *)config remoteConfig:(NSDictionary *)remoteConfig customDomain:(NSDictionary *)customDomain {
-  [self _initialize:appKey config:config remoteConfig:remoteConfig customDomain:customDomain];
+- (void)initialize:(NSString *)appKey
+            config:(NSDictionary *)config
+      remoteConfig:(NSDictionary *)remoteConfig
+      customDomain:(NSDictionary *)customDomain {
+  [self _initialize:appKey
+             config:config
+       remoteConfig:remoteConfig
+       customDomain:customDomain];
 }
 #else
 RCT_EXPORT_METHOD(initialize:(NSString *)appKey
                   config:(NSDictionary *)config
                   remoteConfig:(NSDictionary *)remoteConfig
                   customDomain:(NSDictionary *)customDomain) {
-  [self _initialize:appKey config:config remoteConfig:remoteConfig customDomain:customDomain];
+  [self _initialize:appKey
+             config:config
+       remoteConfig:remoteConfig
+       customDomain:customDomain];
 }
 #endif
 
@@ -372,22 +434,105 @@ RCT_EXPORT_METHOD(registerInitiateComplete:(RCTResponseSenderBlock)callback) {
 }
 #endif
 
+// MARK: - separated attribution
+- (void)_setUAAttributionListener:(RCTResponseSenderBlock)callback {
+  [SolarengineAnalysisReactNative log:@"invoked" method:_cmd];
+  if (callback == nil) {
+    return;
+  }
+  [self setUAAttributionCallback:callback];
+  __weak SolarengineAnalysisReactNative *weakSelf = self;
+  [[SolarEngineSDK sharedInstance] setUAAttributionCallback:^(int code, NSDictionary * _Nullable attributionData) {
+    SolarengineAnalysisReactNative *strongSelf = weakSelf;
+    if (strongSelf == nil) {
+      return;
+    }
+    RCTResponseSenderBlock uaCallback = [strongSelf takeUAAttributionCallback];
+    if (uaCallback == nil) {
+      [SolarengineAnalysisReactNative log:@"skip repeated UA attribution callback" method:_cmd];
+      return;
+    }
+    NSMutableDictionary *result = [[NSMutableDictionary alloc] init];
+    [result setObject:@(code) forKey:@"reactnative_code"];
+    if (attributionData != nil) {
+      [result setObject:attributionData forKey:@"reactnative_data"];
+    }
+    uaCallback(@[result]);
+  }];
+}
+
+#ifdef RCT_NEW_ARCH_ENABLED
+- (void)setUAAttributionListener:(RCTResponseSenderBlock)callback {
+  [self _setUAAttributionListener:callback];
+}
+#else
+RCT_EXPORT_METHOD(setUAAttributionListener:(RCTResponseSenderBlock)callback) {
+  [self _setUAAttributionListener:callback];
+}
+#endif
+
+- (void)_setREAttributionListener:(RCTResponseSenderBlock)callback {
+  [SolarengineAnalysisReactNative log:@"invoked" method:_cmd];
+  if (callback == nil) {
+    return;
+  }
+  [self setREAttributionCallback:callback];
+  __weak SolarengineAnalysisReactNative *weakSelf = self;
+  [[SolarEngineSDK sharedInstance] setREAttributionCallback:^(int code, NSDictionary * _Nullable attributionData) {
+    SolarengineAnalysisReactNative *strongSelf = weakSelf;
+    if (strongSelf == nil) {
+      return;
+    }
+    RCTResponseSenderBlock reCallback = [strongSelf takeREAttributionCallback];
+    if (reCallback == nil) {
+      [SolarengineAnalysisReactNative log:@"skip repeated RE attribution callback" method:_cmd];
+      return;
+    }
+    NSMutableDictionary *result = [[NSMutableDictionary alloc] init];
+    [result setObject:@(code) forKey:@"reactnative_code"];
+    if (attributionData != nil) {
+      [result setObject:attributionData forKey:@"reactnative_data"];
+    }
+    reCallback(@[result]);
+  }];
+}
+
+#ifdef RCT_NEW_ARCH_ENABLED
+- (void)setREAttributionListener:(RCTResponseSenderBlock)callback {
+  [self _setREAttributionListener:callback];
+}
+#else
+RCT_EXPORT_METHOD(setREAttributionListener:(RCTResponseSenderBlock)callback) {
+  [self _setREAttributionListener:callback];
+}
+#endif
+
 // MARK: - registerAttribution
 - (void)_registerAttribution:(RCTResponseSenderBlock)callback {
   [SolarengineAnalysisReactNative log:@"invoked" method:_cmd];
   if(callback == nil) return;
+  [self setAttributionCallback:callback];
+  __weak SolarengineAnalysisReactNative *weakSelf = self;
   [[SolarEngineSDK sharedInstance] setAttributionCallback:^(int code, NSDictionary * _Nullable attributionData) {
+    SolarengineAnalysisReactNative *strongSelf = weakSelf;
+    if (strongSelf == nil) {
+      return;
+    }
     NSString *log = [NSString stringWithFormat:@"attribution code: %d",code];
     [SolarengineAnalysisReactNative log:log method:_cmd];
+
+    RCTResponseSenderBlock attributionCallback = [strongSelf takeAttributionCallback];
+    if (attributionCallback == nil) {
+      [SolarengineAnalysisReactNative log:@"skip repeated attribution callback" method:_cmd];
+      return;
+    }
     
     NSMutableDictionary *result = [[NSMutableDictionary alloc]init];
     if (attributionData) {
       [result setObject:attributionData forKey:@"reactnative_data"];
     }
     [result setObject:@(code) forKey:@"reactnative_code"];
-    if(callback) {
-      callback(@[result]);
-    }
+    attributionCallback(@[result]);
   }];
 }
 
@@ -400,8 +545,6 @@ RCT_EXPORT_METHOD(registerAttribution:(RCTResponseSenderBlock)callback) {
   [self _registerAttribution:callback];
 }
 #endif
-
-
 
 - (void)_registerDeeplink:(RCTResponseSenderBlock)deeplink{
   [SolarengineAnalysisReactNative log:@"invoked" method:_cmd];
@@ -1092,6 +1235,32 @@ RCT_EXPORT_METHOD(updatePostbackConversionValue:(double)type conversionValue:(do
 #else
 RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD(retrieveAttribution){
   return [self _retrieveAttribution];
+}
+#endif
+
+- (NSDictionary *)_getUAAttributionData {
+  return [[SolarEngineSDK sharedInstance] getUAAttributionData];
+}
+#ifdef RCT_NEW_ARCH_ENABLED
+- (NSDictionary *)getUAAttributionData {
+  return [self _getUAAttributionData];
+}
+#else
+RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD(getUAAttributionData) {
+  return [self _getUAAttributionData];
+}
+#endif
+
+- (NSDictionary *)_getREAttributionData {
+  return [[SolarEngineSDK sharedInstance] getREAttributionData];
+}
+#ifdef RCT_NEW_ARCH_ENABLED
+- (NSDictionary *)getREAttributionData {
+  return [self _getREAttributionData];
+}
+#else
+RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD(getREAttributionData) {
+  return [self _getREAttributionData];
 }
 #endif
 
