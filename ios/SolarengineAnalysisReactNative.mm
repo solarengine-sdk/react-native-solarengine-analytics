@@ -1265,6 +1265,17 @@ RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD(getREAttributionData) {
 #endif
 
 #pragma mark - missing
+// Android-only API: keep an empty implementation for the shared Spec.
+#ifdef RCT_NEW_ARCH_ENABLED
+- (NSString *)getDistinctIdBeforeInit {
+  return @"";
+}
+#else
+RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD(getDistinctIdBeforeInit) {
+  return @"";
+}
+#endif
+
 - (NSString *)_fetchDistinctId {
   NSString *distinctId =  [[SolarEngineSDK sharedInstance] getDistinctId];
   return distinctId;

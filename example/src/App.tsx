@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   StyleSheet,
   View,
@@ -329,6 +329,9 @@ const DemoButton = ({
 
 export default function App() {
   const isDarkMode = useColorScheme() === 'dark';
+  const [distinctIdBeforeInit, setDistinctIdBeforeInit] = useState<
+    string | null
+  >(null);
   const platformDemoLabel =
     Platform.OS === 'ios'
       ? '当前平台 Demo: iOS'
@@ -596,6 +599,12 @@ export default function App() {
       logCall('fetchAccount');
       const accountId = SolarEngine.fetchAccount();
       log('accountId: ' + accountId);
+    },
+    getDistinctIdBeforeInit: () => {
+      logCall('getDistinctIdBeforeInit');
+      const distinctId = SolarEngine.getDistinctIdBeforeInit();
+      setDistinctIdBeforeInit(distinctId);
+      log('distinct_id (before init): ' + distinctId);
     },
     fetchDistinctId: () => {
       logCall('fetchDistinctId');
@@ -1298,6 +1307,22 @@ export default function App() {
             title="Distinct ID"
             onPress={_userActions.fetchDistinctId}
           />
+          <DemoButton
+            title="GetDistinctIdBeforeInit"
+            onPress={_userActions.getDistinctIdBeforeInit}
+          />
+          <Text
+            selectable
+            style={[
+              styles.distinctIdResult,
+              { color: isDarkMode ? '#fff' : '#000' },
+            ]}
+          >
+            Android：先预初始化，再在正式初始化 SDK
+            前调用；其他平台应返回空字符串。
+            {distinctIdBeforeInit !== null &&
+              `\ndistinct_id: ${JSON.stringify(distinctIdBeforeInit)}`}
+          </Text>
           <DemoButton title="Set GDPR" onPress={_userActions.setGDPR} />
           <DemoButton
             title="Auth Completed"
@@ -1513,4 +1538,5 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-start',
   },
   buttonWrapper: { width: '48%', margin: '1%' },
+  distinctIdResult: { width: '98%', margin: '1%', fontSize: 13 },
 });

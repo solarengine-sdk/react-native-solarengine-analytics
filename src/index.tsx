@@ -9,7 +9,7 @@ import {
   objectItem,
 } from './ConfigItem';
 
-export const SolarEnginePluginVersion = '1.7.2';
+export const SolarEnginePluginVersion = '1.7.3';
 
 import type {
   SolarEngineInitiateOptions,
@@ -424,6 +424,15 @@ export function getREAttributionData(): AttributionInfo | null {
 }
 
 /************** DistinctId *****************/
+/** 仅 Android：在 preInit 后、正式初始化 SDK 前同步获取 distinct_id；其他平台返回空字符串。 */
+export function getDistinctIdBeforeInit(): string {
+  if (Platform.OS !== 'android') {
+    log('"getDistinctIdBeforeInit" is only supported on Android');
+    return '';
+  }
+  return SolarengineAnalysis.getDistinctIdBeforeInit();
+}
+
 export function fetchDistinctId(): string {
   if (harmonyPlatform()) {
     log(
