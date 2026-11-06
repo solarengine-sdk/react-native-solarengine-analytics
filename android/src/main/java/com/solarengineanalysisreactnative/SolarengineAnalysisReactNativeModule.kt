@@ -745,6 +745,13 @@ class SolarengineAnalysisReactNativeModule(reactContext: ReactApplicationContext
 
   /************** DistinctId *****************/
   @ReactMethod(isBlockingSynchronousMethod = true)
+  override fun getDistinctIdBeforeInit(): String {
+    log("", "getDistinctIdBeforeInit")
+    return SolarEngineManager.getInstance()
+      .getDistinctIdWithContext(reactApplicationContext)
+  }
+
+  @ReactMethod(isBlockingSynchronousMethod = true)
   override fun fetchDistinctId() :String{
     val distinctId = SolarEngineManager.getInstance().distinctId
     log("distinctId: $distinctId","fetchDistinctId")

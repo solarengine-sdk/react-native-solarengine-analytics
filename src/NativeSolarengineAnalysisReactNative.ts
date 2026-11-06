@@ -27,6 +27,8 @@ export interface Spec extends TurboModule {
 
   // DistinctId
   fetchDistinctId(): string;
+  // Android only: call after preInit and before initialize.
+  getDistinctIdBeforeInit(): string;
   // VisitorID
   setVisitorID(visitorID: string): void;
   fetchVisitor(): string;
