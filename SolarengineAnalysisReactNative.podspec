@@ -7,7 +7,7 @@ package = JSON.parse(File.read(File.join(__dir__, "package.json")))
 isMainlandChain = false
 
 # 根据条件设置 podname
-solar_engine_pod_name = "SolarEngineSDKiOSInter"
+solar_engine_pod_name = "SolarEngineSDK"
 minimum_ios_sdk_version = Gem::Version.new('1.3.3')
 
 ENV['SOLARENGINE_IOS_SDK_VERSION'] ||= ''
