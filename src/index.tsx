@@ -433,6 +433,11 @@ export function getDistinctIdBeforeInit(): string {
   return SolarengineAnalysis.getDistinctIdBeforeInit();
 }
 
+/** Returns the Android distinct ID, including before SDK initialization after preInit. Returns an empty string if unavailable or on other platforms. */
+export function getDistinctIdWithContext(): string {
+  return getDistinctIdBeforeInit();
+}
+
 export function fetchDistinctId(): string {
   if (harmonyPlatform()) {
     log(
