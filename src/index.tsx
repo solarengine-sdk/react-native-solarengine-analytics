@@ -9,7 +9,7 @@ import {
   objectItem,
 } from './ConfigItem';
 
-export const SolarEnginePluginVersion = '1.7.3';
+export const SolarEnginePluginVersion = '1.7.784';
 
 import type {
   SolarEngineInitiateOptions,
